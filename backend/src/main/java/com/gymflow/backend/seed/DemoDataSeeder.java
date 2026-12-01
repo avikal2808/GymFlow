@@ -1,5 +1,6 @@
 package com.gymflow.backend.seed;
 
+import com.gymflow.backend.config.GymFlowProperties;
 import com.gymflow.backend.domain.Gender;
 import com.gymflow.backend.domain.Gym;
 import com.gymflow.backend.domain.GymTier;
@@ -55,6 +56,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final GymService gymService;
     private final NotificationService notificationService;
     private final MembershipDateCalculator dateCalculator;
+    private final GymFlowProperties properties;
     private final Clock clock;
 
     public DemoDataSeeder(GymRepository gymRepository,
@@ -65,6 +67,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                           GymService gymService,
                           NotificationService notificationService,
                           MembershipDateCalculator dateCalculator,
+                          GymFlowProperties properties,
                           Clock clock) {
         this.gymRepository = gymRepository;
         this.memberRepository = memberRepository;
@@ -74,6 +77,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.gymService = gymService;
         this.notificationService = notificationService;
         this.dateCalculator = dateCalculator;
+        this.properties = properties;
         this.clock = clock;
     }
 
@@ -182,10 +186,16 @@ public class DemoDataSeeder implements ApplicationRunner {
                 Instant.now(clock).minus(1, ChronoUnit.HOURS), "CARD-7781");
 
         // Two delivered WhatsApp reminders so the automation screens have data.
-        recordNotification(gym.getId(), priya.getId(), priyaMembership.getId(), NotificationType.EXPIRY_3D,
-                "gymflow_expiry_3d", "wamid.demo.001");
-        recordNotification(gym.getId(), vikram.getId(), vikramMembership.getId(), NotificationType.EXPIRY_7D,
-                "gymflow_expiry_7d", "wamid.demo.002");
+        // Skipped when paid messaging is disabled, because NotificationService.record
+        // enforces the kill switch and would otherwise crash the seeder.
+        if (properties.whatsapp().paidMessagingEnabled()) {
+            recordNotification(gym.getId(), priya.getId(), priyaMembership.getId(), NotificationType.EXPIRY_3D,
+                    "gymflow_expiry_3d", "wamid.demo.001");
+            recordNotification(gym.getId(), vikram.getId(), vikramMembership.getId(), NotificationType.EXPIRY_7D,
+                    "gymflow_expiry_7d", "wamid.demo.002");
+        } else {
+            log.info("Skipping demo WhatsApp notifications: paid messaging is disabled");
+        }
 
         log.info("Demo gym seeded: gymId={} owner=owner@gymflow.app password=Password123! members={}",
                 gym.getId(), memberRepository.countByGymIdAndArchivedFalse(gym.getId()));
