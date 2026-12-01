@@ -1,0 +1,15 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+.git/
+.gitignore
+.idea/
+.vscode/
+*.iml
+*.log
+data/
+.env
+.env.*
+!.env.example
+README.md
+docs/
+deploy/

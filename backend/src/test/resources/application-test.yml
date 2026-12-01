@@ -1,0 +1,39 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:gymflow-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: false
+
+gymflow:
+  seed:
+    enabled: false
+  jwt:
+    secret: gymflow-test-secret-key-that-is-long-enough
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+  internal:
+    api-key: test-internal-api-key
+  whatsapp:
+    verify-token: test-verify-token
+    app-secret: test-app-secret
+    message-cost: 0.85
+    wallet-low-balance-threshold: 50.00
+    paid-messaging-enabled: true
+  cors:
+    allowed-origins: http://localhost:5173
+  timezone: Asia/Kolkata
+
+logging:
+  level:
+    root: WARN
+    com.gymflow.backend: INFO

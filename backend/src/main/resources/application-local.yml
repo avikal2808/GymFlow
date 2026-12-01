@@ -1,0 +1,28 @@
+# Local developer profile: zero-dependency H2 database in PostgreSQL compatibility mode.
+# Run with: ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+# The demo gym/owner is seeded automatically (see DemoDataSeeder).
+spring:
+  datasource:
+    url: jdbc:h2:mem:gymflow;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+
+gymflow:
+  seed:
+    enabled: true
+  internal:
+    api-key: dev-internal-key-please-change
+  whatsapp:
+    paid-messaging-enabled: true
+  jwt:
+    secret: gymflow-development-secret-key-change-me
+
+logging:
+  level:
+    com.gymflow.backend: DEBUG

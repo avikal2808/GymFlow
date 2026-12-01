@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: gymflow-backend
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/gymflow}
+    username: ${DB_USER:gymflow}
+    password: ${DB_PASSWORD:gymflow}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 10000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        query:
+          fail_on_pagination_over_collection_fetch: true
+    show-sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  compression:
+    enabled: true
+    mime-types: application/json,text/csv,text/plain
+  error:
+    include-message: never
+    include-stacktrace: never
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+gymflow:
+  timezone: ${APP_TIMEZONE:Asia/Kolkata}
+  jwt:
+    # HS256 signing key. MUST be overridden in production with a 32+ character random value.
+    secret: ${JWT_SECRET:gymflow-development-secret-key-change-me}
+    issuer: gymflow
+    access-token-ttl: ${JWT_ACCESS_TTL:30m}
+    refresh-token-ttl: ${JWT_REFRESH_TTL:30d}
+  internal:
+    # Shared secret used by n8n / back-office jobs. Every /api/internal/** call must send X-Internal-Api-Key.
+    api-key: ${INTERNAL_API_KEY:dev-internal-key-please-change}
+  whatsapp:
+    verify-token: ${WHATSAPP_VERIFY_TOKEN:gymflow-dev-verify-token}
+    app-secret: ${WHATSAPP_APP_SECRET:gymflow-dev-app-secret}
+    # Amount deducted from the gym prepaid wallet for each accepted WhatsApp message.
+    message-cost: ${WHATSAPP_MESSAGE_COST:0.85}
+    wallet-low-balance-threshold: ${WHATSAPP_LOW_BALANCE:50.00}
+    # Kill switch. The current record-then-charge flow is not launch-safe; keep this
+    # false until the reservation/delivery-based lifecycle is implemented.
+    paid-messaging-enabled: ${WHATSAPP_PAID_MESSAGING_ENABLED:false}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000}
+  seed:
+    enabled: ${SEED_ENABLED:false}
+
+logging:
+  level:
+    root: INFO
+    com.gymflow.backend: INFO
+    org.flywaydb: INFO
+    org.hibernate.orm.deprecation: ERROR

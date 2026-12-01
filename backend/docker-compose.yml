@@ -1,0 +1,74 @@
+name: gymflow
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: gymflow-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-gymflow}
+      POSTGRES_USER: ${DB_USER:-gymflow}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-gymflow} -d ${DB_NAME:-gymflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build: .
+    container_name: gymflow-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-gymflow}
+      DB_USER: ${DB_USER:-gymflow}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (32+ characters)}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY in .env}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-change-me-verify-token}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-change-me-app-secret}
+      WHATSAPP_MESSAGE_COST: ${WHATSAPP_MESSAGE_COST:-0.85}
+      WHATSAPP_PAID_MESSAGING_ENABLED: ${WHATSAPP_PAID_MESSAGING_ENABLED:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      SEED_ENABLED: ${SEED_ENABLED:-false}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    restart: unless-stopped
+
+  # Optional automation container. Start with: docker compose --profile automation up -d
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: gymflow-n8n
+    profiles: ["automation"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      GENERIC_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-change-me-n8n-encryption-key}
+    ports:
+      - "${N8N_PORT_EXPOSE:-5678}:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  n8n_data:
