@@ -1,0 +1,99 @@
+/* GymFlow Mobile Utility Design System Tokens */
+:root {
+  /* Semantic & Brand Colors */
+  --color-emerald: #059669;
+  --color-emerald-tint: #ECFDF5;
+  --color-emerald-ink: #047857;
+  --color-emerald-container: #BEFFDC;
+  --color-on-emerald-container: #002114;
+
+  --color-amber: #D97706;
+  --color-amber-tint: #FFFBEB;
+  --color-amber-ink: #B45309;
+  --color-warning-container: #FFEDE3;
+  --color-on-warning-container: #4D2600;
+  --color-warning-text: #904D00;
+
+  --color-error-tint: #FEF2F2;
+  --color-error-ink: #B91C1C;
+
+  --color-whatsapp: #128C7E;
+  --color-whatsapp-tint: #F2FFFB;
+  --color-whatsapp-container: #B4FFF1;
+  --color-on-whatsapp-container: #00201C;
+
+  --color-slate-border: #E2E8F0;
+  --color-slate-muted: #64748B;
+  --color-slate-subtle: #94A3B8;
+
+  /* Light Theme Surface & Ink Tokens */
+  --color-primary: #006C4A;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #85F8C4;
+  --color-on-primary-container: #002114;
+
+  --color-secondary: #0F172A;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #EEF0FF;
+  --color-on-secondary-container: #131B2E;
+
+  --color-tertiary: #006B5F;
+  --color-on-tertiary: #FFFFFF;
+  --color-tertiary-container: #8FF4E3;
+  --color-on-tertiary-container: #00201C;
+
+  --color-error: #DC2626;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FFEDEA;
+  --color-on-error-container: #690005;
+
+  --color-surface: #F6F8FB;
+  --color-surface-lowest: #FFFFFF;
+  --color-surface-low: #F1F5F9;
+  --color-surface-container: #E2E8F0;
+  --color-surface-high: #CBD5E1;
+  --color-on-surface: #0F172A;
+  --color-on-surface-variant: #475569;
+  --color-outline: #CBD5E1;
+  --color-outline-variant: #E2E8F0;
+  --color-hairline: rgba(15, 23, 42, 0.06);
+
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Spacing */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+  --tap-min: 44px;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-default: 10px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-card: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
+  --shadow-hero: 0 4px 20px -2px rgba(15, 23, 42, 0.12);
+  --shadow-sheet: 0 -8px 30px rgba(15, 23, 42, 0.14);
+  --shadow-modal: 0 20px 50px rgba(15, 23, 42, 0.2);
+
+  /* Motion */
+  --duration-state: 100ms;
+  --duration-enter: 250ms;
+  --duration-exit: 150ms;
+  --ease-state: ease-out;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layout */
+  --mobile-max-width: 390px;
+  --sidebar-width: 248px;
+}
