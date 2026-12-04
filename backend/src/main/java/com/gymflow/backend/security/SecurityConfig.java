@@ -1,6 +1,7 @@
 package com.gymflow.backend.security;
 
 import com.gymflow.backend.config.GymFlowProperties;
+import com.gymflow.backend.repository.AppUserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -54,8 +55,50 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * Platform-administrator chain: JWT authentication plus a per-request
+     * {@link AdminAccessGuard} that reloads the administrator so disabled or
+     * demoted accounts are rejected immediately. Declared after the internal
+     * chain but before the ordinary gym chain. The internal chain still ignores
+     * Bearer tokens, so an admin JWT cannot reach {@code /api/internal/**}.
+     */
     @Bean
     @Order(2)
+    public SecurityFilterChain adminApiFilterChain(HttpSecurity http, JwtService jwtService,
+                                                   AppUserRepository userRepository,
+                                                   CorsConfigurationSource corsConfigurationSource)
+            throws Exception {
+        http
+                .securityMatcher("/api/admin/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .anyRequest().hasRole("SUPER_ADMIN"))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, failure) ->
+                                SecurityErrorWriter.write(request, response, HttpServletResponse.SC_UNAUTHORIZED,
+                                        "UNAUTHENTICATED", "Authentication is required"))
+                        .accessDeniedHandler((request, response, failure) ->
+                                SecurityErrorWriter.write(request, response, HttpServletResponse.SC_FORBIDDEN,
+                                        "FORBIDDEN", "Super administrator access is required")))
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService),
+                        UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new AdminAccessGuard(userRepository), JwtAuthenticationFilter.class)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable);
+        return http.build();
+    }
+
+    /**
+     * Ordinary gym-owner/staff chain. It is the catch-all and must stay last so
+     * every other path (including /api/admin/** and /api/internal/**) is
+     * matched by its dedicated chain first.
+     */
+    @Bean
+    @Order(3)
     public SecurityFilterChain ownerApiFilterChain(HttpSecurity http, JwtService jwtService,
                                                    CorsConfigurationSource corsConfigurationSource)
             throws Exception {

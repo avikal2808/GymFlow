@@ -66,7 +66,10 @@ public final class InternalDtos {
     public record UpdateSubscriptionRequest(
             SubscriptionStatus status,
             GymTier tier,
-            Instant graceEndsAt
+            Instant graceEndsAt,
+
+            @Size(max = 500, message = "The suspension reason must be at most 500 characters")
+            String reason
     ) {
     }
 

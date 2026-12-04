@@ -1,6 +1,7 @@
 package com.gymflow.backend.repository;
 
 import com.gymflow.backend.domain.NotificationLog;
+import com.gymflow.backend.domain.NotificationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,6 +13,9 @@ import java.util.UUID;
 
 public interface NotificationLogRepository extends JpaRepository<NotificationLog, UUID>,
         JpaSpecificationExecutor<NotificationLog> {
+
+    /** Platform-wide count of notifications in a given delivery state (Super Admin dashboard). */
+    long countByStatus(NotificationStatus status);
 
     Optional<NotificationLog> findByGymIdAndIdempotencyKey(UUID gymId, String idempotencyKey);
 

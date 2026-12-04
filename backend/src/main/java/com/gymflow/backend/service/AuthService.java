@@ -3,6 +3,7 @@ package com.gymflow.backend.service;
 import com.gymflow.backend.common.ApiException;
 import com.gymflow.backend.config.GymFlowProperties;
 import com.gymflow.backend.domain.AppUser;
+import com.gymflow.backend.domain.Gym;
 import com.gymflow.backend.domain.RefreshToken;
 import com.gymflow.backend.repository.AppUserRepository;
 import com.gymflow.backend.repository.RefreshTokenRepository;
@@ -107,8 +108,7 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.unauthorized("UNAUTHENTICATED", "Account no longer exists"));
         return new AuthDtos.MeResponse(
                 new AuthDtos.UserSummary(user.getId(), user.getName(), user.getEmail(), user.getRole().name()),
-                new AuthDtos.GymSummary(user.getGym().getId(), user.getGym().getName(),
-                        user.getGym().getTier().name(), user.getGym().getSubscriptionStatus().name()));
+                gymSummary(user));
     }
 
     @Transactional
@@ -136,8 +136,20 @@ public class AuthService {
                 "Bearer",
                 jwtService.accessTokenTtlSeconds(),
                 new AuthDtos.UserSummary(user.getId(), user.getName(), user.getEmail(), user.getRole().name()),
-                new AuthDtos.GymSummary(user.getGym().getId(), user.getGym().getName(),
-                        user.getGym().getTier().name(), user.getGym().getSubscriptionStatus().name()));
+                gymSummary(user));
+    }
+
+    /**
+     * Gym-less platform administrators have no tenant, so the gym summary is
+     * {@code null} rather than an object built from a missing gym.
+     */
+    private static AuthDtos.GymSummary gymSummary(AppUser user) {
+        Gym gym = user.getGym();
+        if (gym == null) {
+            return null;
+        }
+        return new AuthDtos.GymSummary(gym.getId(), gym.getName(), gym.getTier().name(),
+                gym.getSubscriptionStatus().name());
     }
 
     private String newRefreshToken(AppUser user) {

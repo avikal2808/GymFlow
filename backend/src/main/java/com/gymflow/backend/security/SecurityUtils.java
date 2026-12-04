@@ -1,6 +1,7 @@
 package com.gymflow.backend.security;
 
 import com.gymflow.backend.common.ApiException;
+import com.gymflow.backend.domain.Role;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -25,8 +26,26 @@ public final class SecurityUtils {
                 () -> ApiException.unauthorized("UNAUTHENTICATED", "Authentication is required"));
     }
 
+    /**
+     * Tenant identity for gym-scoped endpoints. Fails closed when the caller has
+     * no tenant context (gym-less platform administrators), so a missing gym
+     * can never be silently coerced into another tenant or a 500.
+     */
     public static UUID requireGymId() {
-        return requirePrincipal().gymId();
+        UUID gymId = requirePrincipal().gymId();
+        if (gymId == null) {
+            throw ApiException.forbidden("TENANT_CONTEXT_REQUIRED",
+                    "This action requires a gym account. Platform administrators cannot access gym-scoped data.");
+        }
+        return gymId;
+    }
+
+    public static AuthPrincipal requireSuperAdmin() {
+        AuthPrincipal principal = requirePrincipal();
+        if (principal.role() != Role.SUPER_ADMIN) {
+            throw ApiException.forbidden("FORBIDDEN", "Super administrator access is required");
+        }
+        return principal;
     }
 
     public static UUID requireUserId() {

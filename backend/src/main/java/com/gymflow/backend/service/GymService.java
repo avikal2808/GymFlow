@@ -36,19 +36,22 @@ public class GymService {
     private final MessageWalletRepository walletRepository;
     private final WalletTransactionRepository walletTransactionRepository;
     private final PasswordEncoder passwordEncoder;
+    private final SubscriptionLifecycleService subscriptionLifecycleService;
 
     public GymService(GymRepository gymRepository,
                       AppUserRepository userRepository,
                       MemberRepository memberRepository,
                       MessageWalletRepository walletRepository,
                       WalletTransactionRepository walletTransactionRepository,
-                      PasswordEncoder passwordEncoder) {
+                      PasswordEncoder passwordEncoder,
+                      SubscriptionLifecycleService subscriptionLifecycleService) {
         this.gymRepository = gymRepository;
         this.userRepository = userRepository;
         this.memberRepository = memberRepository;
         this.walletRepository = walletRepository;
         this.walletTransactionRepository = walletTransactionRepository;
         this.passwordEncoder = passwordEncoder;
+        this.subscriptionLifecycleService = subscriptionLifecycleService;
     }
 
     @Transactional(readOnly = true)
@@ -160,24 +163,18 @@ public class GymService {
                 gym.getSubscriptionStatus().name());
     }
 
+    /**
+     * Internal service-to-service subscription update. Delegates all status/tier
+     * and grace/tier validation to {@link SubscriptionLifecycleService} (the single
+     * authoritative lifecycle) and is attributed to {@code SYSTEM}. No subscription
+     * state is mutated directly here.
+     */
     @Transactional
     public InternalDtos.InternalGymResponse updateSubscription(UUID gymId,
                                                                InternalDtos.UpdateSubscriptionRequest request) {
-        Gym gym = gymRepository.findById(gymId)
-                .orElseThrow(() -> ApiException.notFound("GYM_NOT_FOUND", "Gym account not found"));
-        if (request.tier() != null) {
-            gym.applyTier(request.tier());
-        }
-        if (request.status() != null) {
-            gym.setSubscriptionStatus(request.status());
-            if (request.status() == SubscriptionStatus.ACTIVE) {
-                gym.setGraceEndsAt(null);
-            }
-        }
-        if (request.graceEndsAt() != null) {
-            gym.setGraceEndsAt(request.graceEndsAt());
-        }
-        gymRepository.save(gym);
+        Gym gym = subscriptionLifecycleService.applySystemChange(gymId,
+                new SubscriptionLifecycleService.Change(
+                        request.status(), request.tier(), request.graceEndsAt(), request.reason()));
         BigDecimal walletBalance = walletRepository.findById(gymId)
                 .map(MessageWallet::getBalance)
                 .orElse(MoneyUtils.ZERO);

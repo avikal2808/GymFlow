@@ -1,0 +1,26 @@
+-- ============================================================================
+-- Administrator access-token revocation version (V4)
+--
+-- Adds a per-account generation counter used ONLY by SUPER_ADMIN access tokens.
+--
+-- Why: refresh-token revocation does not invalidate access tokens. Access tokens
+-- are stateless, and a still-unexpired admin access token that was issued before
+-- an account was deactivated would pass AdminAccessGuard again once emergency
+-- recovery reactivates the account (active = true, role = SUPER_ADMIN). A
+-- revocation version closes that gap:
+--
+--   * a newly issued admin JWT embeds the account's current value (claim "atv");
+--   * AdminAccessGuard compares that value against the value reloaded from the
+--     database on every /api/admin/** request;
+--   * emergency recovery increments the value, so every admin access token issued
+--     before the recovery no longer matches and is rejected;
+--   * a fresh login embeds the new value and therefore works.
+--
+-- Additive and safe for existing data: the column is NOT NULL with a default of
+-- 0, and on PostgreSQL 11+ adding a column with a constant default does not
+-- rewrite the table, so no backfill is needed. OWNER/STAFF accounts never carry
+-- the claim and never read this column, so gym-user handling is unchanged.
+-- V1, V2 and V3 are untouched.
+-- ============================================================================
+
+alter table users add column admin_token_version bigint not null default 0;

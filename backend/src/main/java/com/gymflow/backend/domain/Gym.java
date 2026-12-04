@@ -58,6 +58,11 @@ public class Gym extends BaseEntity {
     @Column(nullable = false)
     private boolean whatsappConnected = false;
 
+    @Column(length = 500)
+    private String suspensionReason;
+
+    private Instant suspendedAt;
+
     @Version
     private long version;
 

@@ -17,7 +17,8 @@ public record GymFlowProperties(
         Internal internal,
         Whatsapp whatsapp,
         Cors cors,
-        Seed seed
+        Seed seed,
+        Admin admin
 ) {
 
     public GymFlowProperties {
@@ -39,6 +40,9 @@ public record GymFlowProperties(
         if (seed == null) {
             seed = new Seed(false);
         }
+        if (admin == null) {
+            admin = new Admin(null, null);
+        }
     }
 
     public record Jwt(String secret, String issuer, Duration accessTokenTtl, Duration refreshTokenTtl) {
@@ -55,5 +59,36 @@ public record GymFlowProperties(
     }
 
     public record Seed(boolean enabled) {
+    }
+
+    /**
+     * One-off administrative operations. Both are disabled by default and only
+     * ever run inside the dedicated, non-web {@code bootstrap} profile — never
+     * during ordinary web-service startup.
+     */
+    public record Admin(Bootstrap bootstrap, Recovery recovery) {
+
+        public Admin {
+            if (bootstrap == null) {
+                bootstrap = new Bootstrap(false, null, null, null);
+            }
+            if (recovery == null) {
+                recovery = new Recovery(false, null);
+            }
+        }
+
+        /**
+         * Creates the very first platform administrator. It must never mutate an
+         * existing account: no promotion, no reactivation, no password reset.
+         */
+        public record Bootstrap(boolean enabled, String email, String password, String passwordHash) {
+        }
+
+        /**
+         * Emergency reactivation of a single, explicitly identified SUPER_ADMIN.
+         * Completely separate from {@link Bootstrap}.
+         */
+        public record Recovery(boolean enabled, String email) {
+        }
     }
 }

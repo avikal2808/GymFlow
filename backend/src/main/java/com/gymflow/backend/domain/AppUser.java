@@ -16,9 +16,9 @@ import lombok.Setter;
 import java.time.Instant;
 
 /**
- * A login account. MVP accounts are gym owners only; the {@link Role} enum leaves
- * room for staff logins later. Email addresses are unique platform-wide because
- * login is not gym-scoped.
+ * A login account. Gym accounts ({@link Role#OWNER}, {@link Role#STAFF}) are
+ * bound to a gym; platform accounts ({@link Role#SUPER_ADMIN}) are gym-less.
+ * Email addresses are unique platform-wide because login is not gym-scoped.
  */
 @Entity
 @Table(name = "users")
@@ -27,8 +27,8 @@ import java.time.Instant;
 @NoArgsConstructor
 public class AppUser extends BaseEntity {
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "gym_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "gym_id", nullable = true)
     private Gym gym;
 
     @Column(nullable = false, length = 120)
@@ -48,6 +48,17 @@ public class AppUser extends BaseEntity {
     private boolean active = true;
 
     private Instant lastLoginAt;
+
+    /**
+     * Access-token generation for platform administrators. It is embedded as the
+     * {@code atv} claim in every {@code SUPER_ADMIN} access token and compared
+     * against this column on every {@code /api/admin/**} request, so emergency
+     * recovery can invalidate all previously issued admin access tokens by
+     * incrementing it. It is never read for OWNER/STAFF accounts, whose
+     * authentication path is unchanged.
+     */
+    @Column(nullable = false)
+    private long adminTokenVersion;
 
     @Version
     private long version;

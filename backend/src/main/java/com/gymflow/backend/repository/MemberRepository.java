@@ -35,4 +35,7 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
     long countByGymIdAndArchivedFalse(UUID gymId);
 
     long countByGymIdAndArchivedTrue(UUID gymId);
+
+    /** Platform-wide count of non-archived member records (Super Admin dashboard). */
+    long countByArchivedFalse();
 }
