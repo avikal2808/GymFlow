@@ -131,6 +131,31 @@ public abstract class IntegrationTestSupport {
         return new Tenant(gym, user, token, DEFAULT_PASSWORD);
     }
 
+    protected AppUser createStaff(Tenant tenant, String label) {
+        AppUser staff = new AppUser();
+        staff.setGym(tenant.gym());
+        staff.setName("Staff " + label);
+        staff.setEmail(uniqueEmail(label));
+        staff.setPasswordHash(passwordEncoder.encode(DEFAULT_PASSWORD));
+        staff.setRole(Role.STAFF);
+        staff.setActive(true);
+        return userRepository.save(staff);
+    }
+
+    /**
+     * A gym-less platform administrator. It has no gym, so callers must exercise
+     * the ordinary JWT chain rather than any tenant-scoped endpoint.
+     */
+    protected AppUser createSuperAdmin(String label) {
+        AppUser admin = new AppUser();
+        admin.setName("Super Admin " + label);
+        admin.setEmail(uniqueEmail(label));
+        admin.setPasswordHash(passwordEncoder.encode(DEFAULT_PASSWORD));
+        admin.setRole(Role.SUPER_ADMIN);
+        admin.setActive(true);
+        return userRepository.save(admin);
+    }
+
     protected Member createMember(Tenant tenant, String name, String phone) {
         Member member = new Member();
         member.setGym(tenant.gym());

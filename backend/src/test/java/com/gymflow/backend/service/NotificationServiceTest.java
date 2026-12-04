@@ -68,6 +68,7 @@ class NotificationServiceTest {
                 new GymFlowProperties.Whatsapp("verify", "secret",
                         new BigDecimal("0.85"), new BigDecimal("50.00"), paidMessagingEnabled),
                 new GymFlowProperties.Cors(List.of()),
-                new GymFlowProperties.Seed(false));
+                new GymFlowProperties.Seed(false),
+                null);
     }
 }

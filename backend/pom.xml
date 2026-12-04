@@ -103,6 +103,23 @@
 			<artifactId>spring-security-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+		<!--
+			Testcontainers: run Flyway migrations and Hibernate validation against a
+			real PostgreSQL instance (the H2 test profile bypasses Flyway entirely).
+			Version and the "testcontainers-" artifact prefix are managed/required by
+			the Spring Boot 4.2 BOM (testcontainers-bom 2.0.5).
+		-->
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>

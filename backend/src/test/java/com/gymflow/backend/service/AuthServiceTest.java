@@ -62,7 +62,8 @@ class AuthServiceTest {
                 new GymFlowProperties.Whatsapp("verify", "secret",
                         new BigDecimal("0.85"), new BigDecimal("50.00"), false),
                 new GymFlowProperties.Cors(List.of("http://localhost:5173")),
-                new GymFlowProperties.Seed(false));
+                new GymFlowProperties.Seed(false),
+                null);
         authService = new AuthService(userRepository, refreshTokenRepository, passwordEncoder, jwtService,
                 properties);
 
