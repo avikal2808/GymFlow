@@ -124,8 +124,21 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   let res = await execute(tokenStorage.getAccessToken());
 
+const TERMINAL_AUTH_CODES = new Set([
+  'ACCOUNT_DISABLED',
+  'ACCOUNT_ROLE_CHANGED',
+  'TOKEN_REVOKED',
+  'INVALID_REFRESH_TOKEN',
+  'REFRESH_TOKEN_EXPIRED',
+]);
+
   if (res.status === 401 && !skipAuth) {
     const err = await parseError(res);
+    if (TERMINAL_AUTH_CODES.has(err.code)) {
+      tokenStorage.clear();
+      onUnauthorized?.();
+      throw err;
+    }
     if (err.code === 'TOKEN_INVALID' || err.code === 'UNAUTHENTICATED') {
       const nextToken = await refreshAccessToken();
       if (nextToken) {

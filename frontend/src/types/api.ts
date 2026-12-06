@@ -1,4 +1,4 @@
-export type UserRole = 'OWNER' | 'STAFF';
+export type UserRole = 'OWNER' | 'STAFF' | 'SUPER_ADMIN';
 export type GymTier = 'STARTER' | 'PRO';
 export type SubscriptionStatus = 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED' | 'CANCELLED';
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
@@ -73,12 +73,12 @@ export interface AuthResponse {
   tokenType: string;
   expiresIn: number;
   user: AuthUser;
-  gym: AuthGym;
+  gym: AuthGym | null;
 }
 
 export interface MeResponse {
   user: AuthUser;
-  gym: AuthGym;
+  gym: AuthGym | null;
 }
 
 export interface ChangePasswordRequest {

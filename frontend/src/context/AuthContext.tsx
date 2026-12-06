@@ -9,7 +9,7 @@ interface AuthContextValue {
   usage: GymUsageResponse | null;
   isAuthenticated: boolean;
   loading: boolean;
-  login: (payload: LoginRequest) => Promise<void>;
+  login: (payload: LoginRequest) => Promise<import('../types/api').AuthResponse>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
   refreshUsage: () => Promise<void>;
@@ -47,10 +47,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const [me, nextUsage] = await Promise.all([authApi.me(), gymApi.usage()]);
+      const me = await authApi.me();
       setUser(me.user);
       setGym(me.gym);
-      setUsage(nextUsage);
+      if (me.user.role !== 'SUPER_ADMIN') {
+        try {
+          const nextUsage = await gymApi.usage();
+          setUsage(nextUsage);
+        } catch {
+          setUsage(null);
+        }
+      } else {
+        setUsage(null);
+      }
     } catch {
       clearSession();
     } finally {
@@ -71,12 +80,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     tokenStorage.setTokens(res.accessToken, res.refreshToken);
     setUser(res.user);
     setGym(res.gym);
-    try {
-      const nextUsage = await gymApi.usage();
-      setUsage(nextUsage);
-    } catch {
+    if (res.user.role !== 'SUPER_ADMIN') {
+      try {
+        const nextUsage = await gymApi.usage();
+        setUsage(nextUsage);
+      } catch {
+        setUsage(null);
+      }
+    } else {
       setUsage(null);
     }
+    return res;
   }, []);
 
   const logout = useCallback(async () => {
