@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -67,17 +68,32 @@ public class AdminGymService {
 
     @Transactional(readOnly = true)
     public AdminDtos.AdminDashboardResponse dashboard() {
+        // Every subscription status starts at zero so a status with no gyms still
+        // reports 0 rather than being silently omitted.
+        EnumMap<SubscriptionStatus, Long> gymsByStatus = new EnumMap<>(SubscriptionStatus.class);
+        for (SubscriptionStatus status : SubscriptionStatus.values()) {
+            gymsByStatus.put(status, 0L);
+        }
+        // Single GROUP BY replaces the five per-status counts. subscription_status
+        // is NOT NULL, so the row totals also sum to the platform-wide gym count.
+        long totalGyms = 0;
+        for (GymRepository.SubscriptionStatusCount row : gymRepository.countGroupedBySubscriptionStatus()) {
+            gymsByStatus.put(row.getStatus(), row.getTotal());
+            totalGyms += row.getTotal();
+        }
+        NotificationLogRepository.NotificationCounts notifications =
+                notificationLogRepository.countTotals(NotificationStatus.FAILED);
         return new AdminDtos.AdminDashboardResponse(
-                gymRepository.count(),
-                gymRepository.countBySubscriptionStatus(SubscriptionStatus.TRIAL),
-                gymRepository.countBySubscriptionStatus(SubscriptionStatus.ACTIVE),
-                gymRepository.countBySubscriptionStatus(SubscriptionStatus.PAST_DUE),
-                gymRepository.countBySubscriptionStatus(SubscriptionStatus.SUSPENDED),
-                gymRepository.countBySubscriptionStatus(SubscriptionStatus.CANCELLED),
+                totalGyms,
+                gymsByStatus.get(SubscriptionStatus.TRIAL),
+                gymsByStatus.get(SubscriptionStatus.ACTIVE),
+                gymsByStatus.get(SubscriptionStatus.PAST_DUE),
+                gymsByStatus.get(SubscriptionStatus.SUSPENDED),
+                gymsByStatus.get(SubscriptionStatus.CANCELLED),
                 memberRepository.countByArchivedFalse(),
                 userRepository.count(),
-                notificationLogRepository.count(),
-                notificationLogRepository.countByStatus(NotificationStatus.FAILED));
+                notifications.getTotal(),
+                notifications.getFailed());
     }
 
     // ------------------------------------------------------------------ gym list

@@ -1,6 +1,10 @@
 package com.gymflow.backend.repository;
 
 import com.gymflow.backend.domain.Payment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -24,7 +28,24 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID>, JpaSpec
 
     List<Payment> findByGymIdAndMembershipIdOrderByPaidAtDesc(UUID gymId, UUID membershipId);
 
+    /**
+     * Recent-payments feed for the dashboard. {@code member} and {@code membership}
+     * are fetched in the same query so mapping a page of payments to their DTOs
+     * does not trigger one lazy select per row (N+1).
+     */
+    @EntityGraph(attributePaths = {"member", "membership"})
     List<Payment> findTop10ByGymIdOrderByPaidAtDesc(UUID gymId);
+
+    /**
+     * Filtered/sorted payment search. The entity graph eagerly fetches the
+     * {@code member} and {@code membership} to-one associations with a join, so
+     * the content query stays a single statement regardless of how many rows a
+     * page returns; the Specification (dynamic filters) and the derived count
+     * query are unchanged.
+     */
+    @Override
+    @EntityGraph(attributePaths = {"member", "membership"})
+    Page<Payment> findAll(Specification<Payment> spec, Pageable pageable);
 
     @Query("""
             select coalesce(sum(p.amount), 0) from Payment p

@@ -69,6 +69,97 @@ class AdminGymIT extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.failedNotifications").value(1));
     }
 
+    @Test
+    void dashboardCountsEverySubscriptionStatus() throws Exception {
+        Tenant trial = createTenant("status-trial");
+        setStatus(trial, SubscriptionStatus.TRIAL);
+        Tenant active = createTenant("status-active");
+        setStatus(active, SubscriptionStatus.ACTIVE);
+        Tenant pastDue = createTenant("status-past-due");
+        setStatus(pastDue, SubscriptionStatus.PAST_DUE);
+        Tenant suspended = createTenant("status-suspended");
+        setStatus(suspended, SubscriptionStatus.SUSPENDED);
+        Tenant cancelled = createTenant("status-cancelled");
+        setStatus(cancelled, SubscriptionStatus.CANCELLED);
+
+        AppUser admin = createSuperAdmin("all-statuses");
+
+        mockMvc.perform(get("/api/admin/dashboard").header("Authorization", adminBearer(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalGyms").value(5))
+                .andExpect(jsonPath("$.trialGyms").value(1))
+                .andExpect(jsonPath("$.activeGyms").value(1))
+                .andExpect(jsonPath("$.pastDueGyms").value(1))
+                .andExpect(jsonPath("$.suspendedGyms").value(1))
+                .andExpect(jsonPath("$.cancelledGyms").value(1));
+    }
+
+    @Test
+    void dashboardReportsZeroForAbsentStatuses() throws Exception {
+        Tenant active = createTenant("only-active");
+        setStatus(active, SubscriptionStatus.ACTIVE);
+
+        AppUser admin = createSuperAdmin("absent-statuses");
+
+        mockMvc.perform(get("/api/admin/dashboard").header("Authorization", adminBearer(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalGyms").value(1))
+                .andExpect(jsonPath("$.activeGyms").value(1))
+                .andExpect(jsonPath("$.trialGyms").value(0))
+                .andExpect(jsonPath("$.pastDueGyms").value(0))
+                .andExpect(jsonPath("$.suspendedGyms").value(0))
+                .andExpect(jsonPath("$.cancelledGyms").value(0));
+    }
+
+    @Test
+    void dashboardIsAllZeroOnEmptyDatabase() throws Exception {
+        // No gyms and no notifications; only the platform admin account exists.
+        AppUser admin = createSuperAdmin("empty-db");
+
+        mockMvc.perform(get("/api/admin/dashboard").header("Authorization", adminBearer(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalGyms").value(0))
+                .andExpect(jsonPath("$.trialGyms").value(0))
+                .andExpect(jsonPath("$.activeGyms").value(0))
+                .andExpect(jsonPath("$.pastDueGyms").value(0))
+                .andExpect(jsonPath("$.suspendedGyms").value(0))
+                .andExpect(jsonPath("$.cancelledGyms").value(0))
+                .andExpect(jsonPath("$.totalMembers").value(0))
+                .andExpect(jsonPath("$.totalNotifications").value(0))
+                .andExpect(jsonPath("$.failedNotifications").value(0));
+    }
+
+    @Test
+    void dashboardCountsFailedAndNonFailedNotifications() throws Exception {
+        Tenant tenant = createTenant("notif-mix");
+        notificationLogRepository.save(notification(tenant.gym().getId(), NotificationStatus.SENT, Instant.now()));
+        notificationLogRepository.save(
+                notification(tenant.gym().getId(), NotificationStatus.DELIVERED, Instant.now()));
+        notificationLogRepository.save(notification(tenant.gym().getId(), NotificationStatus.FAILED, Instant.now()));
+
+        AppUser admin = createSuperAdmin("notif-mix-actor");
+
+        mockMvc.perform(get("/api/admin/dashboard").header("Authorization", adminBearer(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalNotifications").value(3))
+                .andExpect(jsonPath("$.failedNotifications").value(1));
+    }
+
+    @Test
+    void dashboardCountsZeroFailedWhenNotificationsAllSucceed() throws Exception {
+        Tenant tenant = createTenant("notif-ok");
+        notificationLogRepository.save(notification(tenant.gym().getId(), NotificationStatus.SENT, Instant.now()));
+        notificationLogRepository.save(
+                notification(tenant.gym().getId(), NotificationStatus.DELIVERED, Instant.now()));
+
+        AppUser admin = createSuperAdmin("notif-ok-actor");
+
+        mockMvc.perform(get("/api/admin/dashboard").header("Authorization", adminBearer(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalNotifications").value(2))
+                .andExpect(jsonPath("$.failedNotifications").value(0));
+    }
+
     // ----------------------------------------------------------------- gym listing
 
     @Test

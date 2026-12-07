@@ -19,11 +19,12 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Proves the Flyway migrations (V1 → V2 → V3 → V4) on a <strong>real PostgreSQL</strong>
+ * Proves the Flyway migrations (V1 → V2 → V3 → V4 → V5) on a <strong>real PostgreSQL</strong>
  * instance. The H2 test profile bypasses Flyway entirely
  * ({@code spring.flyway.enabled=false}, {@code ddl-auto=create-drop}), so this is
  * the only place the migration SQL itself is exercised.
@@ -56,14 +57,14 @@ class PgMigrationIT {
     // ------------------------------------------------------------------ P1
 
     @Test
-    void freshMigrateAppliesV1V2V3AndCreatesExpectedSchema() throws Exception {
+    void freshMigrateAppliesAllMigrationsAndCreatesExpectedSchema() throws Exception {
         String url = freshDatabase();
 
         MigrateResult result = flyway(url).migrate();
 
-        assertEquals(4, result.migrationsExecuted, "V1, V2, V3 and V4 must be applied");
-        assertEquals(4, queryInt(url, "select count(*) from flyway_schema_history"),
-                "flyway_schema_history must record exactly four migrations");
+        assertEquals(5, result.migrationsExecuted, "V1, V2, V3, V4 and V5 must be applied");
+        assertEquals(5, queryInt(url, "select count(*) from flyway_schema_history"),
+                "flyway_schema_history must record exactly five migrations");
 
         assertTrue(columnIsNullable(url, "users", "gym_id"), "users.gym_id must be nullable after V3");
         assertTrue(constraintExists(url, "users", "chk_users_role_gym"), "role<->gym CHECK must exist");
@@ -72,6 +73,32 @@ class PgMigrationIT {
         assertTrue(columnExists(url, "gyms", "suspension_reason"), "gyms.suspension_reason must exist");
         assertTrue(columnExists(url, "gyms", "suspended_at"), "gyms.suspended_at must exist");
         assertTrue(tableExists(url, "admin_audit_log"), "admin_audit_log must exist");
+
+        // V5 performance indexes.
+        assertTrue(indexExists(url, "gyms", "ix_gyms_created_at"),
+                "V5 must create ix_gyms_created_at");
+        assertTrue(indexExists(url, "notification_logs", "ix_notifications_failed_created"),
+                "V5 must create ix_notifications_failed_created");
+        assertTrue(indexDefinition(url, "ix_notifications_failed_created").contains("WHERE"),
+                "ix_notifications_failed_created must be a partial index (status = 'FAILED')");
+    }
+
+    @Test
+    void v5IndexesAreAbsentBeforeV5AndPresentAfter() throws Exception {
+        String url = freshDatabase();
+
+        // Apply V1–V4 only: the two performance indexes must not exist yet.
+        flyway(url, "4").migrate();
+        assertFalse(indexExists(url, "gyms", "ix_gyms_created_at"),
+                "ix_gyms_created_at is a V5 addition");
+        assertFalse(indexExists(url, "notification_logs", "ix_notifications_failed_created"),
+                "ix_notifications_failed_created is a V5 addition");
+
+        // Apply V5: both indexes must appear and the migration must be idempotent-safe.
+        MigrateResult result = flyway(url).migrate();
+        assertEquals(1, result.migrationsExecuted, "only V5 remains to be applied");
+        assertTrue(indexExists(url, "gyms", "ix_gyms_created_at"));
+        assertTrue(indexExists(url, "notification_logs", "ix_notifications_failed_created"));
     }
 
     // ------------------------------------------------------------------ P2
@@ -87,7 +114,7 @@ class PgMigrationIT {
         insertUser(url, gymId, "STAFF", uniqueEmail("staff"));
         assertEquals(2, queryInt(url, "select count(*) from users"), "seeded two users");
 
-        // Apply the remaining migrations (V2, V3, V4).
+        // Apply the remaining migrations (V2, V3, V4, V5).
         flyway(url).migrate();
 
         assertEquals(2, queryInt(url, "select count(*) from users"), "existing users must survive V3");
@@ -262,6 +289,21 @@ class PgMigrationIT {
         return queryInt(url, "select count(*) from information_schema.table_constraints "
                 + "where table_schema = 'public' and table_name = '" + table
                 + "' and constraint_name = '" + constraint + "'") > 0;
+    }
+
+    private static boolean indexExists(String url, String table, String index) throws SQLException {
+        return queryInt(url, "select count(*) from pg_indexes "
+                + "where schemaname = 'public' and tablename = '" + table
+                + "' and indexname = '" + index + "'") > 0;
+    }
+
+    private static String indexDefinition(String url, String index) throws SQLException {
+        try (Connection connection = DriverManager.getConnection(url, USER, PASS);
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery("select indexdef from pg_indexes "
+                     + "where schemaname = 'public' and indexname = '" + index + "'")) {
+            return rs.next() ? rs.getString(1) : "";
+        }
     }
 
     private static String uniqueEmail(String label) {
