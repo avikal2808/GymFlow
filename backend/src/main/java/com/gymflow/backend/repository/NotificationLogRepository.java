@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +31,15 @@ public interface NotificationLogRepository extends JpaRepository<NotificationLog
     NotificationCounts countTotals(@Param("failedStatus") NotificationStatus failedStatus);
 
     Optional<NotificationLog> findByGymIdAndIdempotencyKey(UUID gymId, String idempotencyKey);
+
+    /**
+     * The subset of {@code keys} that already have a notification log for this
+     * gym, fetched in one statement. Lets the reminder batch answer every
+     * idempotency question for a gym at once instead of one query per candidate
+     * (the previous N+1 pattern). Empty input returns an empty list.
+     */
+    @Query("select n.idempotencyKey from NotificationLog n where n.gymId = :gymId and n.idempotencyKey in :keys")
+    List<String> findExistingIdempotencyKeys(@Param("gymId") UUID gymId, @Param("keys") Collection<String> keys);
 
     Optional<NotificationLog> findByProviderMessageId(String providerMessageId);
 

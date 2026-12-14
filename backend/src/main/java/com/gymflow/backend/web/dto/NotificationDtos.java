@@ -64,4 +64,23 @@ public final class NotificationDtos {
             List<String> templateParameters
     ) {
     }
+
+    /**
+     * One page of the cross-gym reminder batch.
+     *
+     * <p>{@code nextCursor} is an opaque token to pass back unchanged as the
+     * {@code cursor} query parameter to fetch the following page; it is
+     * {@code null} when {@code hasNext} is {@code false}. The read is a live,
+     * paged scan and not a snapshot, so callers must not assume that two pages
+     * were taken from one consistent point in time.</p>
+     */
+    public record EligibleReminderPage(
+            NotificationType type,
+            LocalDate asOfDate,
+            List<EligibleReminder> items,
+            int count,
+            String nextCursor,
+            boolean hasNext
+    ) {
+    }
 }

@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,6 +41,42 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
 
     Optional<Membership> findFirstByGymIdAndMemberIdAndCancelledAtIsNullOrderByEndDateDesc(
             UUID gymId, UUID memberId);
+
+    /**
+     * Live (non-cancelled) memberships for a gym whose inclusive end date is
+     * exactly {@code endDate}, ordered by the database's raw membership UUID.
+     *
+     * <p>This is the reminder batch's candidate set: it touches only the
+     * memberships that can expire on the target date instead of loading every
+     * live membership. {@code afterMembershipId}, when set, is an exclusive lower
+     * bound that resumes a page inside one gym; the comparison and the ordering
+     * both run in the database, never in Java (see
+     * {@link GymRepository#findWhatsappConnectedFrom} for why).</p>
+     */
+    @Query("""
+            select ms from Membership ms join fetch ms.member
+            where ms.gym.id = :gymId and ms.cancelledAt is null and ms.endDate = :endDate
+              and (:afterMembershipId is null or ms.id > :afterMembershipId)
+            order by ms.id asc
+            """)
+    List<Membership> findLiveByGymEndingOn(@Param("gymId") UUID gymId,
+                                           @Param("endDate") LocalDate endDate,
+                                           @Param("afterMembershipId") UUID afterMembershipId);
+
+    /**
+     * All live (non-cancelled) memberships for a gym, ordered by the database's
+     * raw membership UUID so the payment-reminder scan paginates on the same key
+     * as the expiry scan. {@code afterMembershipId} is the same exclusive resume
+     * bound as in {@link #findLiveByGymEndingOn}.
+     */
+    @Query("""
+            select ms from Membership ms join fetch ms.member
+            where ms.gym.id = :gymId and ms.cancelledAt is null
+              and (:afterMembershipId is null or ms.id > :afterMembershipId)
+            order by ms.id asc
+            """)
+    List<Membership> findLiveByGymOrderById(@Param("gymId") UUID gymId,
+                                            @Param("afterMembershipId") UUID afterMembershipId);
 
     @Query("""
             select ms from Membership ms
@@ -75,4 +112,19 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
             """)
     List<MembershipBalanceView> findBalanceRowsForMember(@Param("gymId") UUID gymId,
                                                          @Param("memberId") UUID memberId);
+
+    /**
+     * Balance rows for an explicit set of memberships only. The reminder batch
+     * passes its candidate ids here so the aggregation never scans every live
+     * membership in the gym.
+     */
+    @Query("""
+            select ms.id as membershipId, ms.member.id as memberId,
+                   ms.totalFee as totalFee, coalesce(sum(p.amount), 0) as paidAmount
+            from Membership ms left join ms.payments p
+            where ms.gym.id = :gymId and ms.id in :membershipIds
+            group by ms.id, ms.member.id, ms.totalFee
+            """)
+    List<MembershipBalanceView> findBalanceRowsForMembershipIds(@Param("gymId") UUID gymId,
+                                                                @Param("membershipIds") Collection<UUID> membershipIds);
 }

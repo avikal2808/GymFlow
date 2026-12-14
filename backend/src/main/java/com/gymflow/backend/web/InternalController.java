@@ -28,9 +28,10 @@ import java.util.UUID;
 
 /**
  * Service-to-service API used by n8n and back-office tooling. Every endpoint is
- * protected by the internal API-key chain and requires an explicit gymId, which
- * is safe because the caller is a trusted platform component rather than an end
- * user.
+ * protected by the internal API-key chain, which is safe because the caller is a
+ * trusted platform component rather than an end user. Most endpoints require an
+ * explicit gymId; the reminder batch endpoint instead discovers gyms itself so
+ * the n8n workflow never hardcodes gym ids.
  */
 @RestController
 @RequestMapping("/api/internal")
@@ -96,6 +97,20 @@ public class InternalController {
             @RequestParam(defaultValue = "EXPIRY_7D") NotificationType type,
             @RequestParam(defaultValue = "50") int limit) {
         return notificationService.eligible(gymId, type, limit);
+    }
+
+    /**
+     * Cross-gym version of {@link #eligibleReminders} for the n8n automation:
+     * discovers every gym whose owner enabled WhatsApp automation instead of
+     * requiring a hardcoded {@code gymId}, and pages across gyms with
+     * {@code cursor}.
+     */
+    @GetMapping("/reminders/eligible/batch")
+    public NotificationDtos.EligibleReminderPage eligibleRemindersBatch(
+            @RequestParam(defaultValue = "EXPIRY_7D") NotificationType type,
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) String cursor) {
+        return notificationService.eligibleBatch(type, size, cursor);
     }
 
     @PostMapping("/notifications")

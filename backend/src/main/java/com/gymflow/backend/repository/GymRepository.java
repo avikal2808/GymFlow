@@ -5,11 +5,41 @@ import com.gymflow.backend.domain.SubscriptionStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.UUID;
 
 public interface GymRepository extends JpaRepository<Gym, UUID>, JpaSpecificationExecutor<Gym> {
+
+    /**
+     * Every gym whose owner has switched WhatsApp reminder automation on, in
+     * database UUID order. This is the first page of the batch reminder scan and
+     * is the Phase&nbsp;1 replacement for n8n hardcoding gym ids.
+     */
+    @Query("""
+            select g from Gym g
+            where g.whatsappConnected = true
+            order by g.id asc
+            """)
+    List<Gym> findAllWhatsappConnected();
+
+    /**
+     * The same connected-gym scan resumed at {@code afterGym} (inclusive), so a
+     * batch request that carries a cursor never re-reads earlier gyms.
+     *
+     * <p>Ordering and the range comparison both run on the raw {@code uuid}
+     * column. The application deliberately never sorts or orders UUIDs in Java:
+     * {@code java.util.UUID.compareTo} compares signed longs while PostgreSQL
+     * compares unsigned bytes, so the two disagree and a Java-side order would
+     * corrupt the cursor.</p>
+     */
+    @Query("""
+            select g from Gym g
+            where g.whatsappConnected = true and g.id >= :afterGym
+            order by g.id asc
+            """)
+    List<Gym> findWhatsappConnectedFrom(@Param("afterGym") UUID afterGym);
 
     /**
      * Platform-wide subscription counters, one row per billing state that has at

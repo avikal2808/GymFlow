@@ -10,6 +10,7 @@ import com.gymflow.backend.domain.Membership;
 import com.gymflow.backend.domain.NotificationLog;
 import com.gymflow.backend.domain.NotificationStatus;
 import com.gymflow.backend.domain.NotificationType;
+import com.gymflow.backend.domain.SubscriptionStatus;
 import com.gymflow.backend.repository.GymRepository;
 import com.gymflow.backend.repository.MemberRepository;
 import com.gymflow.backend.repository.MembershipBalanceView;
@@ -30,14 +31,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -75,23 +80,106 @@ public class NotificationService {
     /**
      * Returns the members that should receive a reminder of the requested type,
      * excluding members who opted out and occurrences already logged.
+     *
+     * <p>Single-gym endpoint. Remains backward compatible: it does not consult the
+     * gym's subscription state or the owner-declared {@code whatsappConnected}
+     * flag, exactly as before.</p>
      */
     @Transactional(readOnly = true)
     public List<NotificationDtos.EligibleReminder> eligible(UUID gymId, NotificationType type, int limit) {
         Gym gym = gymRepository.findById(gymId)
                 .orElseThrow(() -> ApiException.notFound("GYM_NOT_FOUND", "Gym account not found"));
-        if (type != NotificationType.PAYMENT_REMINDER && !type.isExpiryReminder()) {
-            throw ApiException.badRequest("UNSUPPORTED_REMINDER_TYPE",
-                    "Only expiry reminders and payment reminders can be fetched");
-        }
+        validateReminderType(type);
 
         int effectiveLimit = limit <= 0 ? 50 : Math.min(limit, MAX_REMINDERS);
         LocalDate today = LocalDate.now(clock);
-        List<Membership> live = membershipRepository.findLiveByGym(gymId);
-        Map<UUID, BigDecimal> paidByMembership = membershipRepository.findBalanceRows(gymId).stream()
-                .collect(Collectors.toMap(MembershipBalanceView::getMembershipId,
-                        MembershipBalanceView::getPaidAmount));
+        List<NotificationDtos.EligibleReminder> reminders =
+                new ArrayList<>(collectForGym(gym, type, today, null));
 
+        reminders.sort(Comparator.comparing(NotificationDtos.EligibleReminder::memberName,
+                String.CASE_INSENSITIVE_ORDER));
+        return reminders.size() > effectiveLimit ? reminders.subList(0, effectiveLimit) : reminders;
+    }
+
+    /**
+     * Cross-gym reminder batch for the n8n automation, so the workflow no longer
+     * hardcodes gym ids.
+     *
+     * <p>Gyms are scanned in database UUID order and each gym's memberships in
+     * database membership-UUID order. {@code cursor} is an opaque
+     * {@code base64(gymId + ":" + membershipId)} that points at the last returned
+     * item; both the range comparison and the ordering run in the database (see
+     * {@link GymRepository#findWhatsappConnectedFrom}), never in Java.</p>
+     *
+     * <p><b>Eligibility.</b> A gym participates only when its owner has set
+     * {@code whatsappConnected=true} (a declaration, not a verified Meta
+     * connection) and its subscription allows writes, per
+     * {@link #isSubscriptionEligible(Gym, Instant)} which mirrors
+     * {@link GymService#assertWritable(Gym)}. Member-level rules (WhatsApp
+     * consent, archived members, cancelled memberships, notification-log
+     * idempotency) are identical to the single-gym endpoint.</p>
+     *
+     * <p><b>Consistency.</b> This is a live paged read, <em>not</em> a snapshot:
+     * consecutive pages are separate statements, so rows changed in between are
+     * reflected immediately. Pagination is duplicate-free while the underlying
+     * dataset is stable, and every eligible item is eventually reachable by
+     * following {@code nextCursor}. No snapshot consistency is claimed.</p>
+     */
+    @Transactional(readOnly = true)
+    public NotificationDtos.EligibleReminderPage eligibleBatch(NotificationType type, int size, String cursor) {
+        validateReminderType(type);
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw ApiException.badRequest("INVALID_PAGE_SIZE",
+                    "Page size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        Cursor decoded = decodeCursor(cursor);
+        LocalDate today = LocalDate.now(clock);
+        Instant now = Instant.now(clock);
+
+        int probe = size + 1;
+        List<NotificationDtos.EligibleReminder> collected = new ArrayList<>();
+        List<Gym> gyms = decoded == null
+                ? gymRepository.findAllWhatsappConnected()
+                : gymRepository.findWhatsappConnectedFrom(decoded.gymId());
+
+        scan:
+        for (Gym gym : gyms) {
+            if (!isSubscriptionEligible(gym, now)) {
+                continue;
+            }
+            // Only the cursor gym resumes mid-gym; later gyms start from their
+            // first membership. This is an equality test on the id, not an
+            // ordering comparison.
+            UUID afterMembershipId = decoded != null && decoded.gymId().equals(gym.getId())
+                    ? decoded.membershipId()
+                    : null;
+            for (NotificationDtos.EligibleReminder reminder : collectForGym(gym, type, today, afterMembershipId)) {
+                collected.add(reminder);
+                if (collected.size() >= probe) {
+                    break scan;
+                }
+            }
+        }
+
+        boolean hasNext = collected.size() > size;
+        List<NotificationDtos.EligibleReminder> items = hasNext ? collected.subList(0, size) : collected;
+        String nextCursor = hasNext ? encodeCursor(items.get(items.size() - 1)) : null;
+        return new NotificationDtos.EligibleReminderPage(
+                type, today, List.copyOf(items), items.size(), nextCursor, hasNext);
+    }
+
+    /**
+     * Builds the reminders a single gym contributes to a scan, in database
+     * membership-UUID order. Shared by the single-gym endpoint and the batch
+     * endpoint so both apply exactly the same member-level rules: WhatsApp
+     * consent, archived-member exclusion and notification-log idempotency.
+     *
+     * @param afterMembershipId exclusive lower bound used when resuming inside
+     *                          one gym, or {@code null} to start from the first
+     *                          membership
+     */
+    private List<NotificationDtos.EligibleReminder> collectForGym(Gym gym, NotificationType type,
+                                                                  LocalDate today, UUID afterMembershipId) {
         List<Membership> candidates;
         if (type.isExpiryReminder()) {
             int days = switch (type) {
@@ -100,15 +188,36 @@ public class NotificationService {
                 case EXPIRY_1D -> 1;
                 default -> throw new IllegalStateException("Unexpected reminder type " + type);
             };
-            LocalDate target = today.plusDays(days);
-            candidates = live.stream()
-                    .filter(membership -> membership.getEndDate().equals(target))
-                    .toList();
+            candidates = membershipRepository.findLiveByGymEndingOn(gym.getId(), today.plusDays(days),
+                    afterMembershipId);
         } else {
-            candidates = live.stream()
+            candidates = membershipRepository.findLiveByGymOrderById(gym.getId(), afterMembershipId);
+        }
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        // Restrict the balance aggregation to the candidate memberships only.
+        List<UUID> candidateIds = candidates.stream().map(Membership::getId).toList();
+        Map<UUID, BigDecimal> paidByMembership = membershipRepository
+                .findBalanceRowsForMembershipIds(gym.getId(), candidateIds).stream()
+                .collect(Collectors.toMap(MembershipBalanceView::getMembershipId,
+                        MembershipBalanceView::getPaidAmount));
+
+        if (!type.isExpiryReminder()) {
+            candidates = candidates.stream()
                     .filter(membership -> outstanding(membership, paidByMembership).signum() > 0)
                     .toList();
+            if (candidates.isEmpty()) {
+                return List.of();
+            }
         }
+
+        // One statement answers the idempotency question for every candidate,
+        // replacing the previous per-candidate lookup (N+1).
+        List<String> keys = candidates.stream().map(membership -> idempotencyKey(type, membership)).toList();
+        Set<String> alreadyLogged = Set.copyOf(
+                notificationLogRepository.findExistingIdempotencyKeys(gym.getId(), keys));
 
         List<NotificationDtos.EligibleReminder> reminders = new ArrayList<>();
         for (Membership membership : candidates) {
@@ -117,12 +226,12 @@ public class NotificationService {
                 continue;
             }
             String idempotencyKey = idempotencyKey(type, membership);
-            if (notificationLogRepository.findByGymIdAndIdempotencyKey(gymId, idempotencyKey).isPresent()) {
+            if (alreadyLogged.contains(idempotencyKey)) {
                 continue;
             }
             BigDecimal outstanding = outstanding(membership, paidByMembership);
             reminders.add(new NotificationDtos.EligibleReminder(
-                    gymId,
+                    gym.getId(),
                     member.getId(),
                     member.getName(),
                     member.getPhone(),
@@ -141,10 +250,67 @@ public class NotificationService {
                             membership.getEndDate().toString(),
                             outstanding.toPlainString())));
         }
+        return reminders;
+    }
 
-        reminders.sort(Comparator.comparing(NotificationDtos.EligibleReminder::memberName,
-                String.CASE_INSENSITIVE_ORDER));
-        return reminders.size() > effectiveLimit ? reminders.subList(0, effectiveLimit) : reminders;
+    private static void validateReminderType(NotificationType type) {
+        if (type != NotificationType.PAYMENT_REMINDER && !type.isExpiryReminder()) {
+            throw ApiException.badRequest("UNSUPPORTED_REMINDER_TYPE",
+                    "Only expiry reminders and payment reminders can be fetched");
+        }
+    }
+
+    /**
+     * The subscription half of the automation eligibility check: the exact
+     * inverse of {@link GymService#assertWritable(Gym)}, kept in one place so a
+     * future change to the write guard stays in step. TRIAL is eligible
+     * regardless of {@code trialEndsAt}; ACTIVE is eligible; PAST_DUE is eligible
+     * while {@code graceEndsAt} is null or not yet passed (equality is eligible);
+     * SUSPENDED and CANCELLED are excluded.
+     */
+    static boolean isSubscriptionEligible(Gym gym, Instant now) {
+        SubscriptionStatus status = gym.getSubscriptionStatus();
+        if (status == SubscriptionStatus.SUSPENDED || status == SubscriptionStatus.CANCELLED) {
+            return false;
+        }
+        return status != SubscriptionStatus.PAST_DUE
+                || gym.getGraceEndsAt() == null
+                || !now.isAfter(gym.getGraceEndsAt());
+    }
+
+    private static String encodeCursor(NotificationDtos.EligibleReminder reminder) {
+        String raw = reminder.gymId() + ":" + reminder.membershipId();
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Cursor decodeCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) {
+            return null;
+        }
+        String raw;
+        try {
+            raw = new String(Base64.getUrlDecoder().decode(cursor.trim()), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException ex) {
+            throw invalidCursor();
+        }
+        int separator = raw.indexOf(':');
+        if (separator <= 0 || separator != raw.lastIndexOf(':') || separator == raw.length() - 1) {
+            throw invalidCursor();
+        }
+        try {
+            return new Cursor(UUID.fromString(raw.substring(0, separator)),
+                    UUID.fromString(raw.substring(separator + 1)));
+        } catch (IllegalArgumentException ex) {
+            throw invalidCursor();
+        }
+    }
+
+    private static ApiException invalidCursor() {
+        return ApiException.badRequest("INVALID_CURSOR", "The pagination cursor is malformed");
+    }
+
+    /** Decoded {@code base64(gymId + ":" + membershipId)} cursor. */
+    private record Cursor(UUID gymId, UUID membershipId) {
     }
 
     /**
